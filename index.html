@@ -1,0 +1,364 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Prototype Pattern Demo — E-commerce</title>
+<style>
+  :root{font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial;line-height:1.4}
+  body{margin:0;background:#f7f8fb;color:#111;padding:18px}
+  header{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+  h1{font-size:20px;margin:0}
+  .row{display:flex;gap:18px;flex-wrap:wrap}
+  .col{flex:1;min-width:280px;background:#fff;padding:12px;border-radius:8px;box-shadow:0 6px 18px rgba(20,20,40,0.05)}
+  .card{border:1px dashed #e6e9ef;padding:10px;border-radius:6px;margin-bottom:10px;background:#fcfdff}
+  button{cursor:pointer;padding:6px 10px;border-radius:6px;border:1px solid #ddd;background:#fff}
+  button.primary{background:#2563eb;color:#fff;border-color:transparent}
+  label.small{display:block;font-size:12px;color:#666;margin-top:6px}
+  input[type="text"], input[type="number"]{width:100%;padding:6px;border-radius:6px;border:1px solid #dde3ee;margin-top:6px}
+  .selected{box-shadow:0 0 0 3px rgba(37,99,235,0.12)}
+  footer{margin-top:14px;font-size:13px;color:#555}
+  .muted{color:#666;font-size:13px}
+  .meta{font-size:13px;color:#444;margin-top:6px}
+  pre.small{background:#0b1220;color:#fff;padding:8px;border-radius:6px;overflow:auto;font-size:12px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Prototype Pattern — E-commerce Demo</h1>
+  <div class="muted">Click a template → Clone → Edit clone → Create/Clone orders</div>
+</header>
+
+<main>
+  <div class="row">
+    <div class="col" style="max-width:420px">
+      <h2>Product Templates</h2>
+      <div id="templates"></div>
+      <div class="meta">Templates are original product blueprints. Use "Clone" to create an independent copy.</div>
+    </div>
+
+    <div class="col">
+      <h2>Cloned Products (your workspace)</h2>
+      <div id="clones"></div>
+      <div style="margin-top:8px">
+        <button id="create-order-from-clone" class="primary" disabled>Create Order from Selected Clone</button>
+      </div>
+      <div class="meta" style="margin-top:8px">Select a cloned product (radio) before creating an order.</div>
+    </div>
+  </div>
+
+  <hr style="margin:18px 0;border:0;border-top:1px solid #eef2f7">
+
+  <section class="row">
+    <div class="col">
+      <h2>Orders</h2>
+      <div id="orders"></div>
+      <div class="meta">Each order can be cloned (prototype). Editing a cloned order does not affect the original.</div>
+    </div>
+
+    <div class="col" style="max-width:360px">
+      <h2>Quick Console</h2>
+      <div class="meta">Tip: open DevTools Console to inspect JS objects (`templates`, `clones`, `orders`).</div>
+      <pre class="small" id="log">Templates, Clones, Orders will appear here.</pre>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="muted">Prototype cloning uses a `clone()` method under the hood (deep copy via structuredClone / JSON fallback).</div>
+</footer>
+
+<script>
+/* --------------------------
+   Helper utilities
+   -------------------------- */
+function generateId(prefix='id'){
+  return prefix + '-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2,7);
+}
+function deepClone(obj){
+  if (typeof structuredClone === 'function') return structuredClone(obj);
+  return JSON.parse(JSON.stringify(obj));
+}
+function $(id){ return document.getElementById(id); }
+
+/* --------------------------
+   Prototype classes
+   -------------------------- */
+class Product {
+  constructor(data){
+    // base fields
+    this.id = data.id || generateId('p');
+    this.name = data.name || 'Unnamed';
+    this.price = data.price || 0;
+    this.size = data.size || '';
+    this.color = data.color || '';
+    this.tags = data.tags || [];
+    // for tracing origin/template
+    this._originId = data._originId || data.originId || null;
+    this._originSnapshot = data._originSnapshot || null; // optional snapshot of origin values
+  }
+
+  // Clone method — returns a NEW Product instance with copied fields + new id
+  clone(overrides = {}){
+    const copyData = deepClone(this);
+    // ensure new id and link back to origin (if this is a template, origin is its own id)
+    const originId = this._originId || this.id;
+    copyData.id = generateId('p');
+    copyData._originId = originId;
+    // store a snapshot of the origin product (for demonstration)
+    copyData._originSnapshot = deepClone({ id: originId, name: this.name, price: this.price, size: this.size, color: this.color });
+    Object.assign(copyData, overrides);
+    return new Product(copyData);
+  }
+}
+
+class Order {
+  constructor(data){
+    this.id = data.id || generateId('o');
+    this.items = data.items || []; // array of product-like objects (snapshots)
+    this.total = data.total || 0;
+    this.address = data.address || 'Not set';
+    this.createdAt = data.createdAt || new Date().toISOString();
+  }
+
+  // Clone the order (prototype clone)
+  clone(overrides = {}){
+    const copyData = deepClone(this);
+    copyData.id = generateId('o');
+    copyData.createdAt = new Date().toISOString();
+    Object.assign(copyData, overrides);
+    return new Order(copyData);
+  }
+}
+
+/* --------------------------
+   Example templates (originals)
+   -------------------------- */
+const templates = [
+  new Product({ id:'tmpl-tshirt', name:'T-Shirt', price:499, size:'M', color:'Blue', tags:['clothing'] }),
+  new Product({ id:'tmpl-sneaker', name:'Sneakers', price:2499, size:'9', color:'White', tags:['footwear'] }),
+  new Product({ id:'tmpl-mug', name:'Coffee Mug', price:299, size:'350ml', color:'White', tags:['home'] }),
+];
+
+/* Runtime state */
+let clones = [];  // cloned products (workspace)
+let orders = [];  // created orders
+let selectedCloneId = null;
+
+/* --------------------------
+   Rendering functions
+   -------------------------- */
+function renderTemplates(){
+  const el = $('templates');
+  el.innerHTML = '';
+  templates.forEach(t => {
+    const card = document.createElement('div'); card.className='card';
+    card.innerHTML = `<strong>${escapeHtml(t.name)}</strong>
+      <div class="muted">Price: ₹${t.price} · Size: ${escapeHtml(t.size)} · Color: ${escapeHtml(t.color)}</div>`;
+    const btnClone = document.createElement('button');
+    btnClone.textContent = 'Clone';
+    btnClone.addEventListener('click', () => {
+      // clone with no overrides by default (user can edit later)
+      const newClone = t.clone();
+      clones.push(newClone);
+      renderClones();
+      syncConsole();
+    });
+    card.appendChild(document.createElement('br'));
+    card.appendChild(btnClone);
+    el.appendChild(card);
+  });
+}
+
+function renderClones(){
+  const el = $('clones'); el.innerHTML = '';
+  if (clones.length === 0){
+    el.innerHTML = '<div class="muted">No clones yet — click Clone on a template to create one.</div>';
+    $('create-order-from-clone').disabled = true;
+    return;
+  }
+
+  clones.forEach(c => {
+    const card = document.createElement('div'); card.className='card';
+    card.dataset.id = c.id;
+
+    // radio to select clone
+    const radio = document.createElement('input');
+    radio.type='radio'; radio.name='selectedClone'; radio.value = c.id;
+    radio.checked = (c.id === selectedCloneId);
+    radio.addEventListener('change', () => {
+      selectedCloneId = c.id;
+      $('create-order-from-clone').disabled = false;
+      highlightSelected();
+    });
+
+    // display origin info (which template it came from)
+    const originLabel = c._originSnapshot ? ` (from template: ${escapeHtml(c._originSnapshot.name)})` : '';
+
+    const nameInput = document.createElement('input');
+    nameInput.type='text'; nameInput.value = c.name;
+    nameInput.addEventListener('input', () => { c.name = nameInput.value; syncConsole(); });
+
+    const priceInput = document.createElement('input');
+    priceInput.type='number'; priceInput.value = c.price;
+    priceInput.addEventListener('input', () => { c.price = Number(priceInput.value || 0); syncConsole(); });
+
+    const sizeInput = document.createElement('input');
+    sizeInput.type='text'; sizeInput.value = c.size;
+    sizeInput.addEventListener('input', () => { c.size = sizeInput.value; syncConsole(); });
+
+    const colorInput = document.createElement('input');
+    colorInput.type='text'; colorInput.value = c.color;
+    colorInput.addEventListener('input', () => { c.color = colorInput.value; syncConsole(); });
+
+    // small "compare to original" view
+    const comp = document.createElement('div');
+    comp.className='muted';
+    if (c._originSnapshot){
+      comp.textContent = `Original template: ${c._originSnapshot.name} · ₹${c._originSnapshot.price} · ${c._originSnapshot.size} · ${c._originSnapshot.color}`;
+    } else comp.textContent = 'Origin: (unknown)';
+
+    // reset clone values back to origin (demonstration)
+    const resetBtn = document.createElement('button');
+    resetBtn.textContent = 'Reset to template';
+    resetBtn.addEventListener('click', () => {
+      if (c._originSnapshot){
+        c.name = c._originSnapshot.name;
+        c.price = c._originSnapshot.price;
+        c.size = c._originSnapshot.size;
+        c.color = c._originSnapshot.color;
+        nameInput.value = c.name; priceInput.value = c.price; sizeInput.value = c.size; colorInput.value = c.color;
+        syncConsole();
+      }
+    });
+
+    // remove clone
+    const removeBtn = document.createElement('button');
+    removeBtn.textContent = 'Remove';
+    removeBtn.style.marginLeft = '8px';
+    removeBtn.addEventListener('click', () => {
+      clones = clones.filter(x => x.id !== c.id);
+      if (selectedCloneId === c.id) { selectedCloneId = null; $('create-order-from-clone').disabled = true; }
+      renderClones(); renderOrders(); syncConsole();
+    });
+
+    // structure card
+    const headerDiv = document.createElement('div');
+    headerDiv.style.display='flex'; headerDiv.style.gap='8px'; headerDiv.style.alignItems='center';
+    headerDiv.appendChild(radio);
+    const title = document.createElement('div'); title.innerHTML = `<strong>${escapeHtml(c.name)}</strong> ${originLabel}`;
+    headerDiv.appendChild(title);
+
+    card.appendChild(headerDiv);
+    card.appendChild(comp);
+    card.appendChild(document.createTextNode('Name:')); card.appendChild(nameInput);
+    card.appendChild(document.createTextNode('Price (₹):')); card.appendChild(priceInput);
+    card.appendChild(document.createTextNode('Size:')); card.appendChild(sizeInput);
+    card.appendChild(document.createTextNode('Color:')); card.appendChild(colorInput);
+    card.appendChild(document.createElement('br'));
+    card.appendChild(resetBtn); card.appendChild(removeBtn);
+
+    el.appendChild(card);
+  });
+
+  highlightSelected();
+}
+
+function highlightSelected(){
+  // add selected class to the card with selectedCloneId
+  document.querySelectorAll('#clones .card').forEach(card => {
+    if (card.dataset.id === selectedCloneId) card.classList.add('selected');
+    else card.classList.remove('selected');
+  });
+}
+
+/* Orders rendering */
+function renderOrders(){
+  const el = $('orders'); el.innerHTML = '';
+  if (orders.length === 0){
+    el.innerHTML = '<div class="muted">No orders yet — create one from a selected clone.</div>';
+    return;
+  }
+  orders.forEach(o => {
+    const card = document.createElement('div'); card.className='card';
+    card.innerHTML = `<strong>Order ${escapeHtml(o.id)}</strong> <div class="muted">Created: ${new Date(o.createdAt).toLocaleString()}</div>`;
+
+    // show items
+    o.items.forEach((it, idx) => {
+      const itm = document.createElement('div'); itm.style.marginTop='8px';
+      itm.innerHTML = `<div><strong>${escapeHtml(it.name)}</strong> · ₹${it.price} · ${escapeHtml(it.size)} · ${escapeHtml(it.color)}</div>`;
+      card.appendChild(itm);
+    });
+
+    // total & address editor
+    const totalDiv = document.createElement('div'); totalDiv.className='muted'; totalDiv.style.marginTop='6px';
+    totalDiv.textContent = 'Total: ₹' + o.total;
+    const addressInput = document.createElement('input'); addressInput.type='text'; addressInput.value = o.address;
+    addressInput.addEventListener('input', ()=> { o.address = addressInput.value; syncConsole(); });
+
+    // clone button
+    const cloneBtn = document.createElement('button'); cloneBtn.textContent = 'Clone Order';
+    cloneBtn.addEventListener('click', ()=> {
+      const newOrder = o.clone({ address: o.address + ' (cloned)' });
+      orders.push(newOrder);
+      renderOrders();
+      syncConsole();
+    });
+
+    card.appendChild(totalDiv);
+    card.appendChild(document.createTextNode('Address:')); card.appendChild(addressInput);
+    card.appendChild(document.createElement('br'));
+    card.appendChild(cloneBtn);
+
+    el.appendChild(card);
+  });
+}
+
+/* --------------------------
+   Actions
+   -------------------------- */
+$('create-order-from-clone').addEventListener('click', ()=>{
+  if (!selectedCloneId) return;
+  const cp = clones.find(c => c.id === selectedCloneId);
+  if (!cp) return alert('Selected clone not found (it may have been removed).');
+
+  // Create an order (snapshot the item so subsequent edits to the clone won't retroactively change the order)
+  const itemSnapshot = deepClone({ id: cp.id, name: cp.name, price: cp.price, size: cp.size, color: cp.color });
+  const order = new Order({ items: [itemSnapshot], total: itemSnapshot.price, address: '123 Demo St' });
+  orders.push(order);
+  renderOrders();
+  syncConsole();
+});
+
+/* --------------------------
+   Console sync (simple viewer)
+   -------------------------- */
+function syncConsole(){
+  const out = {
+    templates: templates.map(t => ({ id:t.id, name:t.name, price:t.price, size:t.size, color:t.color })),
+    clones: clones.map(c => ({ id:c.id, originId:c._originId, name:c.name, price:c.price, size:c.size, color:c.color })),
+    orders: orders.map(o => ({ id:o.id, total:o.total, address:o.address, createdAt:o.createdAt, items:o.items }))
+  };
+  $('log').textContent = JSON.stringify(out, null, 2);
+  // Also expose to dev console for debugging
+  window.templates = templates;
+  window.clones = clones;
+  window.orders = orders;
+}
+
+/* --------------------------
+   small util
+   -------------------------- */
+function escapeHtml(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+/* --------------------------
+   initial render
+   -------------------------- */
+renderTemplates();
+renderClones();
+renderOrders();
+syncConsole();
+
+</script>
+</body>
+</html>
